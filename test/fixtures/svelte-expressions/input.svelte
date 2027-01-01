@@ -3,8 +3,12 @@
 </script>
 
 <div class={['p-4 flex', active && 'underline text-red-500', { 'm-2 block': active, flex: on }]}>
-  <span class="p-4 {active ? 'm-2 block' : ''} bg-{color}-500 p-2 flex">glued fragments stay</span>
-  <span class="p-4 {{ 'm-2 block': active }} flex">object in a string: keys left alone</span>
+  <span class="p-4 {active ? 'm-2 block' : ''} bg-{color}-500 p-2 flex">
+    glued fragments stay
+  </span>
+  <span class="p-4 {{ 'm-2 block': active }} flex">
+    object in a string: keys left alone
+  </span>
   <span class={clsx('p-4 flex', other('m-2 block'))}>{clsx('p-4 flex')}</span>
   <span class="
     p-4
