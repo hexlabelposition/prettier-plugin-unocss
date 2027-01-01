@@ -14,5 +14,6 @@ shellEmulator: true
 overrides:
   # GHSA-238p-pmpm-9mq7, via @antfu/eslint-config > @eslint/markdown
   katex@>=0.11.0 <0.18.2: ^0.18.2
-  # GHSA-g3hv-75wg-m249, via @trivago/prettier-plugin-sort-imports (^9)
-  minimatch@>=7.0.0 <11.0.1: ^11.0.5
+  # GHSA-g3hv-75wg-m249, via @trivago/prettier-plugin-sort-imports (^9);
+  # GHSA-p9q2-3w37-w9wr, via @typescript-eslint/typescript-estree
+  minimatch@>=7.0.0 <11.0.25: ^11.0.25
