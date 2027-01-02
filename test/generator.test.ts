@@ -1,10 +1,12 @@
 import type { UnoGenerator } from '@unocss/core'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getGenerator } from '../src/generator'
+import { loadFresh } from '../src/reload'
 
 const configs = fileURLToPath(new URL('./configs', import.meta.url))
 
@@ -168,6 +170,54 @@ describe('getGenerator', () => {
       expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual(['after'])
     })
 
+    it.each(['js', 'mjs', 'cjs', 'mts', 'cts'])('reloads uno.config.%s when it changes', async (extension) => {
+      configPath = join(dir, `uno.config.${extension}`)
+      const write = (name: string): Promise<void> => writeFile(configPath, extension === 'cjs'
+        ? `module.exports = { shortcuts: { ${name}: 'p-4' } }\n`
+        : `export default { shortcuts: { ${name}: 'p-4' } }\n`)
+      await writeFile(join(dir, 'package.json'), '{ "type": "module" }')
+      // Every time, not only the first
+      for (const name of ['first', 'second2', 'third33']) {
+        await write(name)
+        expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual([name])
+      }
+    })
+
+    it.each([
+      ['ts', 'shared.js'],
+      ['ts', 'shared.cjs'],
+      ['ts', 'shared.json'],
+      ['mjs', 'shared.mjs'],
+      ['mjs', 'shared.ts'],
+      ['mjs', 'shared.json'],
+    ])('reloads uno.config.%s when %s changes', async (extension, shared) => {
+      configPath = join(dir, `uno.config.${extension}`)
+      const write = (name: string): Promise<void> => {
+        const value = `{ "${name}": "p-4" }`
+        if (shared.endsWith('.json'))
+          return writeFile(join(dir, shared), value)
+        return writeFile(join(dir, shared), shared.endsWith('.cjs')
+          ? `module.exports = ${value}`
+          : `export default ${value}`)
+      }
+      await writeFile(join(dir, 'package.json'), '{ "type": "module" }')
+      await writeFile(configPath, `import shortcuts from './${shared}'${shared.endsWith('.json')
+        ? ' with { type: \'json\' }'
+        : ''}\nexport default { shortcuts }\n`)
+      for (const name of ['first', 'second2', 'third33']) {
+        await write(name)
+        expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual([name])
+      }
+    })
+
+    it('loads a JavaScript config again after a failure', async () => {
+      configPath = join(dir, 'uno.config.mjs')
+      await writeFile(configPath, 'throw new Error(\'not yet\')\n')
+      await expect(getGenerator({ unoConfig: configPath })).rejects.toThrow('not yet')
+      await writeFile(configPath, 'export default { shortcuts: { fixed: \'p-4\' } }\n')
+      expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual(['fixed'])
+    })
+
     it('reloads the config when a missing file from configDeps appears', async () => {
       await writeFile(configPath, [
         'import { existsSync } from \'node:fs\'',
@@ -189,6 +239,29 @@ describe('getGenerator', () => {
       ])
       expect(a).toBe(b)
     })
+  })
+
+  it('leaves modules of other code alone when reloading', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'prettier-plugin-unocss-'))
+    try {
+      const other = join(dir, 'other.mjs')
+      await writeFile(other, 'export default {}\n')
+      // Node's own `import()`: Vitest replaces the one in this file
+      await writeFile(join(dir, 'import.mjs'), 'export const load = async url => (await import(url)).default\n')
+      const native = createRequire(import.meta.url)(join(dir, 'import.mjs'))
+      const load = (): Promise<unknown> => native.load(pathToFileURL(other).href)
+      const before = await load()
+      const config = join(dir, 'uno.config.mjs')
+      await loadFresh([config], load)
+      expect(await loadFresh([config], load)).toBe(before)
+      expect(await loadFresh([other], load)).toBe(before)
+      expect(await loadFresh([other], load)).not.toBe(before)
+      // Only during the load
+      expect(await load()).toBe(before)
+    }
+    finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('reuses one generator per config file', async () => {

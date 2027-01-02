@@ -61,7 +61,7 @@ export default config
 
 That's it. The plugin finds `uno.config.*` (or `unocss.config.*`) next to each file or in a parent directory, so monorepos with several configs work. A file without a config is left untouched. If the config fails to load, Prettier reports the error with the config path, instead of silently not sorting.
 
-In an editor, a TypeScript config is loaded again when it, a file it imports or one of its `configDeps` changes, so there is no need to restart Prettier (for JavaScript configs, see [Limitations](#limitations)).
+In an editor, the config is loaded again when it, a file it imports or one of its `configDeps` changes, so there is no need to restart Prettier.
 
 ## What gets sorted
 
@@ -149,7 +149,7 @@ export default config
 
 ## Limitations
 
-- **JavaScript configs.** Node.js caches JavaScript and JSON modules, so changes in `uno.config.js` / `.mjs` / `.cjs`, and in `.js` or `.json` files a config imports, are picked up only when Prettier restarts. TypeScript files don't have this problem.
+- **CommonJS configs.** If a CommonJS config loads an ES module with `require()`, changes in that module are picked up only when Prettier restarts.
 - **Files the config only reads** (`readFileSync`, a computed `import(name)`) aren't found automatically: list them in `configDeps`.
 - **Attributify** is sorted only in Vue templates, and only valueless attributes (`<div p-4 flex>`, not `text="sm white"`).
 - **Angular:** a `class` with an interpolation (`class="p-4 {{ size }}"`) is left as it is. Templates not named `*.component.html` need `"parser": "angular"` in Prettier's `overrides`.

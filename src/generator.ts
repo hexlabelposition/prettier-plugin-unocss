@@ -7,6 +7,7 @@ import { createGenerator } from '@unocss/core'
 import { createConfigLoader } from 'unconfig'
 import { createLikeEslint } from './icons'
 import { findLocalImports } from './imports'
+import { loadFresh } from './reload'
 
 export interface GeneratorOptions {
   /** Path of the formatted file, used to search for `uno.config.*` upwards. */
@@ -81,7 +82,11 @@ export async function getGenerator(options: GeneratorOptions): Promise<UnoGenera
     const files = fileStates([configPath!])
     for (const [file, state] of fileStates(await findLocalImports(configPath!)))
       files.set(file, state)
-    const { generator, sources } = await createFromConfig(configPath!)
+    const { generator, sources } = await createFromConfig(configPath!, [
+      ...files.keys(),
+      // `configDeps` of the last load
+      ...cached?.files?.keys() ?? [],
+    ])
     // `configDeps` are known only now
     entry.files = new Map([
       ...fileStates(sources),
@@ -133,17 +138,18 @@ async function findConfig(cwd: string): Promise<string | undefined> {
 
 /**
  * Loads a config file and creates a generator from it, returning the files
- * that should invalidate it. Errors name the plugin
+ * that should invalidate it. `files` are the ones known to belong to the
+ * config, see `loadFresh`. Errors name the plugin
  * and the config file, so a broken config is easy to find from Prettier's
  * output; the original error is the `cause`.
  */
-async function createFromConfig(configPath: string): Promise<{ generator: UnoGenerator, sources: string[] }> {
+async function createFromConfig(configPath: string, files: string[]): Promise<{ generator: UnoGenerator, sources: string[] }> {
   try {
     // `sources` are the config file and its `configDeps`. The loader doesn't
     // report the files the config imports, see `findLocalImports`
     let sources: string[] = []
     const generator = await createLikeEslint(async () => {
-      const loaded = await loadConfig(dirname(configPath), configPath)
+      const loaded = await loadFresh(files, () => loadConfig(dirname(configPath), configPath))
       sources = loaded.sources
       return createGenerator({ ...loaded.config, warn: false })
     })
