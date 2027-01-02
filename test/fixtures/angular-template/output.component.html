@@ -1,0 +1,31 @@
+<!-- Sorted -->
+<div class="flex p-4" ngClass="flex p-4"></div>
+<div [class]="on ? 'flex p-4' : 'm-1 block'"></div>
+<div [class]="`flex p-4 ${size} m-1 block`"></div>
+<div
+  [attr.class]="'flex p-4'"
+  bind-class="'flex p-4'"
+  [className]="'flex p-4'"
+></div>
+<div [ngClass]="{ 'flex p-4': on, 'm-1 block': (off$ | async), flex: a }"></div>
+<div [ngClass]="['flex p-4', on && 'm-1 block', size ?? 'block p-2']"></div>
+<div [ngClass]="cn('flex p-4', { 'm-1 block': on })"></div>
+<div [class]="'flex p-4 content-[&quot;x&quot;]'"></div>
+
+@if (user) {
+  <p class="flex p-4" [class]="'flex p-4'"></p>
+} @else {
+  @for (item of items; track item.id) {
+    <i class="flex p-4"></i>
+  }
+}
+<ng-container *ngIf="a; else b"><u class="flex p-4"></u></ng-container>
+
+<!-- Left alone -->
+<div class="p-4 flex {{ size }}"></div>
+<div [class.p-4]="on" [class.flex]="on" [title]="'p-4 flex'"></div>
+<div [class]="'p-4 flex' | translate" [ngClass]="other('p-4 flex')"></div>
+<div [ngClass]="{ 'p-4 flex': a, 'flex p-4': b }"></div>
+<div [class]="a === 'p-4 flex'"></div>
+<div [class]="'p-4 [&amp;>a]:flex flex'"></div>
+<div [class]="'p-' + size + ' flex'"></div>

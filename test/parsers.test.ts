@@ -183,6 +183,16 @@ describe('options', () => {
       .toBe('<a tw="flex p-4" className="p-4 flex" />;\n')
   })
 
+  it('unoAttributes in Angular', async () => {
+    const code = (tw: string): string => `<a tw="${tw}" [tw]="'${tw}'" class="p-4 flex" ngClass="p-4 flex"></a>\n`
+    expect(await fmt(code('p-4 flex'), {
+      filepath: at('x.component.html'),
+      printWidth: 120,
+      unoAttributes: ['tw'],
+    }))
+      .toBe(code('flex p-4'))
+  })
+
   it('unoFunctions', async () => {
     expect(await fmt('myCn("p-4 flex"); clsx("p-4 flex");', {
       filepath: at('x.ts'),

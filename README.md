@@ -70,6 +70,7 @@ In an editor, the config is loaded again when it changes, so there is no need to
 | JS / TS / JSX / TSX | `class` and `className`, `clsx` / `cn` / `cx` / `classnames` / `tv` / `cva` calls, class variables (`const clsButton = '…'`) |
 | Vue                 | `class`, `:class` (strings, arrays, objects), attributify (`<div p-4 flex>`)                                                 |
 | HTML                | `class`                                                                                                                      |
+| Angular             | `class`, `[class]`, `ngClass`, `[ngClass]`, in `*.component.html` and in `@Component({ template })`                          |
 | Svelte              | `class="…"`, `class={…}`; `class:name` directives are left alone                                                             |
 | Astro               | `class`, `class:list`                                                                                                        |
 | CSS / SCSS / Less   | `@apply`, `--at-apply` (and `--uno-apply`, `--uno`)                                                                          |
@@ -150,6 +151,7 @@ export default config
 
 - **Config imports.** Only the config file and its `configDeps` are watched for changes. If `uno.config.ts` imports your own files (a shared preset, a theme), list them in `configDeps`, or the editor keeps the old order until it restarts Prettier.
 - **Attributify** is sorted only in Vue templates, and only valueless attributes (`<div p-4 flex>`, not `text="sm white"`).
+- **Angular:** a `class` with an interpolation (`class="p-4 {{ size }}"`) is left as it is. Templates not named `*.component.html` need `"parser": "angular"` in Prettier's `overrides`.
 - **CSS:** a list with a comment, an escape, `@apply … !important`, or SCSS / Less variables and interpolation is left as it is. Prettier itself breaks variant groups in unquoted custom properties (`--at-apply: hover:(p-4 flex)` becomes `hover: (p-4 flex)`): put the list in quotes, or use `@apply`.
 - **Plugin order.** This plugin must be last in `plugins`, see above. Plugins that replace other parsers than the tested ones may work, but are not tested.
 - **Svelte:** in editors, the cursor may move a little within a line whose classes were sorted.

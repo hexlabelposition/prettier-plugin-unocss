@@ -47,15 +47,16 @@ The plugin registers parsers under the names of existing ones (`babel`, `typescr
 
 How the sorted classes reach the output depends on how the printer prints:
 
-| Where             | Base parser and AST                  | How changes are written                                                     |
-| ----------------- | ------------------------------------ | --------------------------------------------------------------------------- |
-| JS / TS / JSX     | Prettier's, ESTree / Babel           | In place: string `value` and `raw`                                          |
-| HTML, Vue `class` | Prettier's HTML parser               | In place: the attribute's `value`                                           |
-| Vue `:class`      | Parsed by us with `__vue_expression` | Text edits in the attribute value; Prettier formats the expression later    |
-| Vue attributify   | Prettier's HTML parser               | Attributes reordered in `element.attrs`                                     |
-| Svelte            | `prettier-plugin-svelte`             | Text edits on the source, parsed again; the printer prints from source text |
-| Astro             | `prettier-plugin-astro`, JSX AST     | In place, as JSX                                                            |
-| CSS, SCSS, Less   | Prettier's, PostCSS                  | Text edits on the source, parsed again                                      |
+| Where                      | Base parser and AST                  | How changes are written                                                     |
+| -------------------------- | ------------------------------------ | --------------------------------------------------------------------------- |
+| JS / TS / JSX              | Prettier's, ESTree / Babel           | In place: string `value` and `raw`                                          |
+| HTML, Vue, Angular `class` | Prettier's HTML parser               | In place: the attribute's `value`                                           |
+| Vue `:class`               | Parsed by us with `__vue_expression` | Text edits in the attribute value; Prettier formats the expression later    |
+| Angular `[class]`          | Parsed by us with `__ng_binding`     | Like Vue `:class`                                                           |
+| Vue attributify            | Prettier's HTML parser               | Attributes reordered in `element.attrs`                                     |
+| Svelte                     | `prettier-plugin-svelte`             | Text edits on the source, parsed again; the printer prints from source text |
+| Astro                      | `prettier-plugin-astro`, JSX AST     | In place, as JSX                                                            |
+| CSS, SCSS, Less            | Prettier's, PostCSS                  | Text edits on the source, parsed again                                      |
 
 ## Modules
 
@@ -75,7 +76,9 @@ src/
     template.ts   Template literals
     escapes.ts    Escapes and HTML entities: source text ↔ value
     html.ts       HTML: static `class` (shared with Vue)
+    binding.ts    Bound class attributes (Vue, Angular): a JavaScript expression in a value
     vue.ts        Vue templates: `class`, `:class`, attributify
+    angular.ts    Angular templates: `class`, `[class]`, `ngClass`
     svelte.ts     Svelte markup, as text edits
     astro.ts      Astro markup (a JSX AST)
     css.ts        `@apply` and `--at-apply` in CSS, SCSS and Less, as text edits
@@ -148,11 +151,19 @@ Skipped on purpose: line continuations, legacy octal escapes, unknown entities (
 
 ### HTML and Vue (`html.ts`, `vue.ts`)
 
-Prettier's HTML parser (in Vue mode for `.vue`) is wrapped like the JS ones. `<script>` needs nothing extra: Prettier formats it with `babel` / `typescript`, which are ours. `angular`, `lwc` and `mjml` are not wrapped.
+Prettier's HTML parser (in Vue mode for `.vue`) is wrapped like the JS ones. `<script>` needs nothing extra: Prettier formats it with `babel` / `typescript`, which are ours. `lwc` and `mjml` are not wrapped.
 
 - **`class="…"`** (names from `unoAttributes`): the AST keeps the value as written, entities included, so it is decoded and sorted like a JSX string. Values with `{{` are left alone, as Prettier does.
 - **`:class` / `v-bind:class`**: a JavaScript expression, which Prettier formats with `__vue_expression` (`__vue_ts_expression` for a TypeScript `<script>`). That parser can't be wrapped: it parses every binding and doesn't know which attribute it is in. So the `vue` parser parses `:class` values itself, collects class strings with the whole expression as a class value (object keys are classes, as in Vue), and writes the sorted strings back into the value as text edits. A value Babel can't parse is left alone, and so is one with an entity: Vue decodes `&amp;` in attributes, Prettier doesn't, so it would be sorted by the wrong text.
 - **Attributify** (`<div p-4 flex>`), only with `@unocss/preset-attributify` in the config, like `order-attributify`: the valueless attributes of each element in the SFC's `<template>` (not `<script setup>` or `<style scoped>`), except directives (`v-else`, `#default`, `.prop`) and `style`, `class`, `className`, `value`. They are sorted as one class list by their names as written (`hover:p-4` included) and put together where the last of them was; other attributes keep their places. Attributes with a value (`text="sm white"`) are left alone, and so is an element after `<!-- prettier-ignore-attribute -->`, whose attributes Prettier prints as written.
+
+### Angular (`angular.ts`)
+
+Prettier's `angular` parser gives the same HTML AST, also for templates in `@Component({ template })`, which Prettier formats with it.
+
+- **`class="…"`**, and `ngClass="…"` along with it: as in HTML. Values with `{{` are left alone.
+- **`[class]`, `[attr.class]`, `bind-class`, `[ngClass]`**: handled like Vue's `:class` (`binding.ts`), with Prettier's `__ng_binding`. Object keys are classes. A value with a pipe (`'p-4 flex' | translate`) is not a class position: the pipe may depend on the text.
+- **`[class.name]`** bindings are never sorted: the name is one class.
 
 ### Svelte (`svelte.ts`)
 
@@ -194,7 +205,7 @@ So each of our parsers (`wrapParser`) builds on a **base parser** found at runti
 We sort more:
 
 - nested class positions (the rule looks one level deep: call arguments and literals directly in attributes);
-- Vue `:class`, Svelte `class={[…]}`, Astro `class:list` and `<script>`;
+- Vue `:class`, Angular `[class]` and templates in `@Component`, Svelte `class={[…]}`, Astro `class:list` and `<script>`;
 - HTML files, which the rule doesn't support (the comparison skips them);
 - `@apply` and `--at-apply` in CSS, SCSS, Less and `<style>`, which the rule doesn't support either;
 - code embedded in `` html`…` `` templates, which Prettier formats with our parsers and ESLint doesn't look into.

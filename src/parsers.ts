@@ -2,8 +2,9 @@ import type { UnoGenerator } from '@unocss/core'
 import type { Parser, ParserOptions, Plugin } from 'prettier'
 import type { PluginOptions } from './options'
 import type { CollectOptions, TextEdit } from './transform'
-import type { ExpressionParser } from './transform/vue'
+import type { ExpressionParser } from './transform/binding'
 import { parsers as acornParsers } from 'prettier/plugins/acorn'
+import { parsers as angularParsers } from 'prettier/plugins/angular'
 import { parsers as babelParsers } from 'prettier/plugins/babel'
 import { parsers as htmlParsers } from 'prettier/plugins/html'
 import { parsers as meriyahParsers } from 'prettier/plugins/meriyah'
@@ -12,6 +13,7 @@ import { parsers as typescriptParsers } from 'prettier/plugins/typescript'
 import { getGenerator } from './generator'
 import { DEFAULT_ATTRIBUTES, DEFAULT_FUNCTIONS, DEFAULT_VARIABLES } from './options'
 import { applyEdits, sortClassesInAst } from './transform'
+import { sortClassesInAngularAst } from './transform/angular'
 import { sortClassesInAstroAst } from './transform/astro'
 import { cssClassEdits, hasApply } from './transform/css'
 import { sortClassesInHtmlAst } from './transform/html'
@@ -143,14 +145,12 @@ function builtinParser(name: string, builtin: Parser, sort = inPlace(sortClasses
 }
 
 /**
- * Prettier's own parsers for the expressions in Vue attributes. They are not
- * wrapped: they parse every binding (`:title`, `v-if`, …), without knowing
- * the attribute, so `:class` values are sorted by the `vue` parser instead.
+ * Prettier's own parser for the expressions in Vue or Angular attributes. It
+ * is not wrapped: it parses every binding (`:title`, `[title]`, …), without
+ * knowing the attribute, so bound classes are sorted by the `vue` and
+ * `angular` parsers instead.
  */
-function vueExpressionParser(typescript: boolean): ExpressionParser {
-  const parser = typescript
-    ? babelParsers.__vue_ts_expression
-    : babelParsers.__vue_expression
+function expressionParser(parser: Parser): ExpressionParser {
   return {
     parse: text => parser.parse(text, {} as ParserOptions),
     locStart: node => parser.locStart(node),
@@ -218,7 +218,13 @@ export const parsers: Record<string, Parser> = {
   'html': builtinParser('html', htmlParsers.html, inPlace(sortClassesInHtmlAst)),
   'vue': builtinParser('vue', htmlParsers.vue, inPlace((ast, uno, options) => sortClassesInVueAst(ast, uno, {
     ...options,
-    expressionParser: vueExpressionParser,
+    expressionParser: typescript => expressionParser(typescript
+      ? babelParsers.__vue_ts_expression
+      : babelParsers.__vue_expression),
+  }))),
+  'angular': builtinParser('angular', htmlParsers.angular, inPlace((ast, uno, options) => sortClassesInAngularAst(ast, uno, {
+    ...options,
+    expressionParser: expressionParser(angularParsers.__ng_binding),
   }))),
   'css': cssParser('css', postcssParsers.css),
   'scss': cssParser('scss', postcssParsers.scss),
