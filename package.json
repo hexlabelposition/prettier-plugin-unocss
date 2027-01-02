@@ -68,6 +68,7 @@
     "bumpp": "^12.3.0",
     "clsx": "^2.1.1",
     "eslint": "^10.14.0",
+    "magic-string": "^1.5.3",
     "prettier": "^3.9.10",
     "prettier-plugin-astro": "^1.1.2",
     "prettier-plugin-organize-imports": "^4.3.0",

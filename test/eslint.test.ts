@@ -20,12 +20,13 @@ const different: Record<string, string> = {
   'variant-group-like-classes': 'ESLint expands `w-(--x)` into another class, `w---x`',
   'vue-bind-class': 'ESLint doesn\'t sort `:class`, breaks `&quot;` and drops `&nbsp;` in `class`',
   'vue-bind-class-ts': 'ESLint doesn\'t sort `:class`',
+  'vue-style': 'ESLint doesn\'t sort `@apply`',
 }
 
 const configPath = join(root, 'uno.config.ts')
 
 // The ESLint rule doesn't support these languages
-const unsupported = /\.html$/
+const unsupported = /\.(?:html|css|scss|less)$/
 const compared = cases.filter(name => !unsupported.test(inputFile(name)))
 
 describe('same result as the ESLint rule', () => {

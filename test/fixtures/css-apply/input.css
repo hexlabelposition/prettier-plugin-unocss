@@ -1,0 +1,41 @@
+/* Sorted */
+.button {
+  @apply shadow md:p-8 p-4 my-custom rounded-lg bg-white flex;
+  color: red;
+}
+
+.multiline {
+  @apply
+    p-4
+    hover:(underline p-2 flex)
+    flex;
+}
+
+.variables {
+  --at-apply: p-4   flex;
+  --uno-apply: "p-4 flex";
+  --uno: 'p-4 flex';
+}
+
+.important { --at-apply: p-4 flex !important; }
+
+@media print {
+  .nested { & a { @apply w-[calc(100%-1px)] !p-4 flex } }
+}
+
+/* The same rule: the last one wins, so the order stays */
+.same-rule {
+  @apply p-4 p-2 flex;
+  @apply py-2 px-4 flex;
+  @apply hover:p-4 md:p-2 flex;
+}
+
+/* Left alone */
+.skipped {
+  @apply p-4 flex !important;
+  @apply p-4 /* comment */ flex;
+  @apply hover\:p-4 flex;
+  @apply p-4 content-['a b'] flex;
+  --at-apply: "p-4" "flex";
+  --other: p-4 flex;
+}

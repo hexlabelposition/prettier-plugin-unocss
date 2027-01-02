@@ -1,0 +1,14 @@
+$classes: p-4 flex;
+
+// @apply p-4 flex
+.button {
+  @apply p-4 flex; // comment
+
+  &:hover {
+    --at-apply: p-4 flex;
+  }
+
+  @apply p-4 #{$classes} flex;
+  @apply p-4 $classes flex;
+  @include apply(p-4 flex);
+}

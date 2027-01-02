@@ -1,4 +1,5 @@
 import type { UnoGenerator } from '@unocss/core'
+import type { SortClasses } from '../sort'
 import { parseVariantGroup } from '@unocss/core'
 import { sortPreservingEdges } from '../sort'
 
@@ -241,7 +242,7 @@ function changesClasses(input: string, sorted: string): boolean {
  * Returns `undefined` when nothing changes or when the result can't be spelled
  * safely: then the text is left alone.
  */
-export async function sortUnits(units: readonly Unit[], uno: UnoGenerator, unsafe: RegExp, trimLineBreaks = false): Promise<SortedText | undefined> {
+export async function sortUnits(units: readonly Unit[], uno: UnoGenerator, unsafe: RegExp, trimLineBreaks = false, sort?: SortClasses): Promise<SortedText | undefined> {
   // UnoCSS splits classes at any whitespace, the browser only at HTML
   // whitespace: in `p-4\u00A0flex` the browser sees one class
   if (units.some(unit => /\s/.test(unit.cooked) && !HTML_WHITESPACE.test(unit.cooked)))
@@ -269,7 +270,7 @@ export async function sortUnits(units: readonly Unit[], uno: UnoGenerator, unsaf
   flush()
 
   const value = cookedText(units)
-  let sorted = await sortPreservingEdges(value, uno)
+  let sorted = await sortPreservingEdges(value, uno, sort)
   if (changesClasses(value, sorted))
     return undefined
   if (trimLineBreaks) {

@@ -72,8 +72,9 @@ In an editor, the config is loaded again when it changes, so there is no need to
 | HTML                | `class`                                                                                                                      |
 | Svelte              | `class="…"`, `class={…}`; `class:name` directives are left alone                                                             |
 | Astro               | `class`, `class:list`                                                                                                        |
+| CSS / SCSS / Less   | `@apply`, `--at-apply` (and `--uno-apply`, `--uno`)                                                                          |
 
-`<script>` blocks and the Astro frontmatter are sorted like any JS/TS file.
+`<script>` blocks and the Astro frontmatter are sorted like any JS/TS file, `<style>` blocks like any CSS file.
 
 Inside class functions and attributes, the plugin also follows conditionals (`on ? 'a b' : 'c'`), `&&` / `||` / `??`, arrays, object values, template literals, and tagged templates whose tag is in `unoFunctions` (add `tw` there for ``tw`…` ``). Object **keys** are classes in `clsx`-like functions (`clsx({ 'p-4 flex': on })`), but never in `tv` / `cva`, where they are names.
 
@@ -89,6 +90,8 @@ Attributify utilities are sorted only when `presetAttributify` is in your config
 Icons from `presetIcons` count as unknown classes and go first, as with the ESLint rule: icon collections are not loaded for sorting.
 
 Like `eslint --fix` with the UnoCSS rule, the plugin keeps duplicate classes (`p-4 flex p-4` → `flex p-4 p-4`) and puts a class list split over several lines on one line.
+
+In `@apply` and `--at-apply`, utilities of the same rule keep their order (`@apply p-4 p-2` stays), because there the last one wins.
 
 Formatting never changes what your code does: when a string is ambiguous (unusual escapes, a class glued to `${…}`), it is left alone.
 
@@ -147,7 +150,7 @@ export default config
 
 - **Config imports.** Only the config file and its `configDeps` are watched for changes. If `uno.config.ts` imports your own files (a shared preset, a theme), list them in `configDeps`, or the editor keeps the old order until it restarts Prettier.
 - **Attributify** is sorted only in Vue templates, and only valueless attributes (`<div p-4 flex>`, not `text="sm white"`).
-- **CSS** is not touched: `@apply` and `--at-apply` lists are left as they are.
+- **CSS:** a list with a comment, an escape, `@apply … !important`, or SCSS / Less variables and interpolation is left as it is. Prettier itself breaks variant groups in unquoted custom properties (`--at-apply: hover:(p-4 flex)` becomes `hover: (p-4 flex)`): put the list in quotes, or use `@apply`.
 - **Plugin order.** This plugin must be last in `plugins`, see above. Plugins that replace other parsers than the tested ones may work, but are not tested.
 - **Svelte:** in editors, the cursor may move a little within a line whose classes were sorted.
 

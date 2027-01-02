@@ -1,17 +1,19 @@
 import type { UnoGenerator } from '@unocss/core'
 import type { Parser, ParserOptions, Plugin } from 'prettier'
 import type { PluginOptions } from './options'
-import type { CollectOptions } from './transform'
+import type { CollectOptions, TextEdit } from './transform'
 import type { ExpressionParser } from './transform/vue'
 import { parsers as acornParsers } from 'prettier/plugins/acorn'
 import { parsers as babelParsers } from 'prettier/plugins/babel'
 import { parsers as htmlParsers } from 'prettier/plugins/html'
 import { parsers as meriyahParsers } from 'prettier/plugins/meriyah'
+import { parsers as postcssParsers } from 'prettier/plugins/postcss'
 import { parsers as typescriptParsers } from 'prettier/plugins/typescript'
 import { getGenerator } from './generator'
 import { DEFAULT_ATTRIBUTES, DEFAULT_FUNCTIONS, DEFAULT_VARIABLES } from './options'
 import { applyEdits, sortClassesInAst } from './transform'
 import { sortClassesInAstroAst } from './transform/astro'
+import { cssClassEdits, hasApply } from './transform/css'
 import { sortClassesInHtmlAst } from './transform/html'
 import { svelteClassEdits } from './transform/svelte'
 import { sortClassesInVueAst } from './transform/vue'
@@ -36,6 +38,8 @@ interface WrapOptions {
   /** The AST format of that plugin's parser; its printer is used as is. */
   astFormat?: string
   sort: Sort
+  /** A quick check of the text: `false` if there is nothing to sort, so the config isn't loaded. */
+  hasClasses?: (text: string) => boolean
 }
 
 function collectOptions(options: Options): CollectOptions {
@@ -114,6 +118,8 @@ function wrapParser(wrap: WrapOptions): Parser {
     async parse(text, options: Options) {
       const parser = await baseParser(self, options, wrap)
       const ast = await parser.parse(text, options)
+      if (wrap.hasClasses && !wrap.hasClasses(text))
+        return ast
       const uno = await getGenerator({ filepath: options.filepath, unoConfig: options.unoConfig })
       // No config: leave the file untouched
       return uno
@@ -153,25 +159,42 @@ function vueExpressionParser(typescript: boolean): ExpressionParser {
 }
 
 /**
- * Svelte, with `prettier-plugin-svelte`. Its printer prints expressions from
- * the source text, not from the AST, so class changes are applied to the
- * text, which is then parsed again and becomes `options.originalText` (the
- * Svelte parser's own `preprocess` sets it too).
+ * Sorts by editing the source text, which is then parsed again and becomes
+ * `options.originalText`, as if the file had been written that way.
  */
-const svelteParser = wrapParser({
-  name: 'svelte',
-  pluginName: 'prettier-plugin-svelte',
-  astFormat: 'svelte-ast',
-  async sort(ast, uno, options, parser, text) {
-    const edits = await svelteClassEdits(ast, text, uno, collectOptions(options))
+function inText(edit: (ast: unknown, text: string, uno: UnoGenerator, options: CollectOptions) => Promise<TextEdit[]>): Sort {
+  return async (ast, uno, options, parser, text) => {
+    const edits = await edit(ast, text, uno, collectOptions(options))
     if (!edits.length)
       return ast
     const sorted = applyEdits(text, edits)
     const sortedAst = await parser.parse(sorted, options)
     options.originalText = sorted
     return sortedAst
-  },
+  }
+}
+
+/**
+ * Svelte, with `prettier-plugin-svelte`. Its printer prints expressions from
+ * the source text, not from the AST, so the text is sorted (the Svelte
+ * parser's own `preprocess` sets `options.originalText` too).
+ */
+const svelteParser = wrapParser({
+  name: 'svelte',
+  pluginName: 'prettier-plugin-svelte',
+  astFormat: 'svelte-ast',
+  sort: inText(svelteClassEdits),
 })
+
+/** CSS, SCSS and Less: `@apply` and `--at-apply`, also in `<style>` blocks. */
+function cssParser(name: string, builtin: Parser): Parser {
+  return wrapParser({
+    name,
+    builtin,
+    sort: inText(cssClassEdits),
+    hasClasses: hasApply,
+  })
+}
 
 /**
  * Astro, with `prettier-plugin-astro`. Its printer prints the markup from the
@@ -197,6 +220,9 @@ export const parsers: Record<string, Parser> = {
     ...options,
     expressionParser: vueExpressionParser,
   }))),
+  'css': cssParser('css', postcssParsers.css),
+  'scss': cssParser('scss', postcssParsers.scss),
+  'less': cssParser('less', postcssParsers.less),
   'svelte': svelteParser,
   'astro': astroParser,
 }

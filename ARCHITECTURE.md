@@ -55,6 +55,7 @@ How the sorted classes reach the output depends on how the printer prints:
 | Vue attributify   | Prettier's HTML parser               | Attributes reordered in `element.attrs`                                     |
 | Svelte            | `prettier-plugin-svelte`             | Text edits on the source, parsed again; the printer prints from source text |
 | Astro             | `prettier-plugin-astro`, JSX AST     | In place, as JSX                                                            |
+| CSS, SCSS, Less   | Prettier's, PostCSS                  | Text edits on the source, parsed again                                      |
 
 ## Modules
 
@@ -77,6 +78,7 @@ src/
     vue.ts        Vue templates: `class`, `:class`, attributify
     svelte.ts     Svelte markup, as text edits
     astro.ts      Astro markup (a JSX AST)
+    css.ts        `@apply` and `--at-apply` in CSS, SCSS and Less, as text edits
 ```
 
 Dependencies point one way: `index → parsers → (generator, transform) → sort`. `sort.ts` knows nothing about Prettier or ASTs; `transform/` knows nothing about UnoCSS beyond calling `sort`. Each language has its own collector, because each has its own AST shape.
@@ -93,6 +95,12 @@ Classes are sorted by `sortRules` from `@unocss/core` (since 66.13.0), the same 
 4. Collapse variant groups back.
 
 `sortRules` sets `uno.config.details = true`, otherwise `parseToken` returns no variant handlers. `sortPreservingEdges` in `sort.ts` is ours: it keeps one space at the edges of template chunks, where it separates classes from `${…}`.
+
+### `@apply` lists (`sortApply`)
+
+In a `class` attribute the order of classes means nothing. In `@apply` it can: `@unocss/transformer-directives` sorts the utilities by rule index itself, but utilities of the same rule stay in the order of the list, so `@apply p-4 p-2` gives `padding: 0.5rem` and `@apply p-2 p-4` gives `1rem`. `sortRules` would sort these by name and change the styles.
+
+So `sortApply` uses the same ranks, but ties keep their order. Ranks also count variants, which the transformer doesn't, and collapsing variant groups moves classes; so the CSS of the list, in the order the transformer writes it, is compared before and after, and if it differs the list is left alone. `test/apply.test.ts` runs the real transformer on random lists to check that the CSS never changes.
 
 ## Config loading (`generator.ts`, `icons.ts`)
 
@@ -159,6 +167,14 @@ The Svelte printer prints expressions from the **source text**, so changing the 
 
 `prettier-plugin-astro` turns the markup into a JSX AST, printed from the AST, so the markup is sorted in place like JSX. `class:list={…}` is a class value with object keys as classes, as Astro passes it through `clsx`. The frontmatter and `<script>` are formatted with `babel-ts`, which is ours.
 
+### CSS, SCSS, Less (`css.ts`)
+
+Sorted: the parameters of `@apply`, and the values of `--at-apply`, `--uno-apply` and `--uno` (the default `applyVariable` of the transformer), with or without quotes around the whole list. Prettier formats `<style>` blocks and CSS-in-JS with the same parsers, so these are sorted too.
+
+Prettier parses declaration values into a tree of its own, so the changes are made as text edits and the text is parsed again, as for Svelte. A list is found by its offset and PostCSS's `raws`; if the source text there is different, it is skipped.
+
+Skipped on purpose: comments, escapes (`hover\:p-4`), `!important` in `@apply`, SCSS / Less variables and interpolation, `${…}` in CSS-in-JS, quoted strings with a space, and variant groups in an unquoted custom property, which Prettier itself splits (`hover:(a b)` → `hover: (a b)`). A file without any of these names doesn't load the config.
+
 ## Parsers of other plugins (`parsers.ts`)
 
 Prettier uses the parser of the last plugin that registers a name. Other plugins register the same names as we do: `prettier-plugin-svelte` / `prettier-plugin-astro` add `svelte` / `astro`, and the import sorters (`prettier-plugin-organize-imports`, `@ianvs/…`, `@trivago/…`) replace `babel`, `typescript`, `vue`, … with Prettier's parsers plus a `preprocess` that reorders imports.
@@ -180,6 +196,7 @@ We sort more:
 - nested class positions (the rule looks one level deep: call arguments and literals directly in attributes);
 - Vue `:class`, Svelte `class={[…]}`, Astro `class:list` and `<script>`;
 - HTML files, which the rule doesn't support (the comparison skips them);
+- `@apply` and `--at-apply` in CSS, SCSS, Less and `<style>`, which the rule doesn't support either;
 - code embedded in `` html`…` `` templates, which Prettier formats with our parsers and ESLint doesn't look into.
 
 We leave alone what the rule breaks:
@@ -202,6 +219,7 @@ And we respect `<!-- prettier-ignore-attribute -->`, which ESLint doesn't know.
 | No config → no-op                                 | Guessing presets would give wrong orders silently                                                        |
 | Object keys only in clsx-like functions           | In `tv` / `cva` keys are names (`base`, `size`), not classes                                             |
 | Duplicate classes are kept                        | Same as the ESLint rule; see Duplicates                                                                  |
+| `@apply` keeps the order within one rule          | There the last one wins, so sorting by name would change the styles                                      |
 
 ## Known limitations
 
