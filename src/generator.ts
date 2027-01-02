@@ -6,6 +6,7 @@ import { loadConfig } from '@unocss/config'
 import { createGenerator } from '@unocss/core'
 import { createConfigLoader } from 'unconfig'
 import { createLikeEslint } from './icons'
+import { findLocalImports } from './imports'
 
 export interface GeneratorOptions {
   /** Path of the formatted file, used to search for `uno.config.*` upwards. */
@@ -61,18 +62,9 @@ export async function getGenerator(options: GeneratorOptions): Promise<UnoGenera
     return cached.generator
 
   // Not loaded yet, or a config file changed since (editors keep Prettier
-  // running between saves). The config file's state is taken before loading,
-  // so an edit made during the load is not missed
-  const configState = fileState(configPath)
+  // running between saves)
   const entry: CacheEntry = {
-    generator: createFromConfig(configPath).then(({ generator, sources }) => {
-      entry.files = new Map(sources.map(file => [
-        file,
-        fileState(file),
-      ]))
-      entry.files.set(configPath, configState)
-      return generator
-    }),
+    generator: load(),
   }
   cache.set(configPath, entry)
   // Don't keep a failure: once the config is fixed, the next format loads it
@@ -82,6 +74,28 @@ export async function getGenerator(options: GeneratorOptions): Promise<UnoGenera
       cache.delete(configPath)
   })
   return entry.generator
+
+  async function load(): Promise<UnoGenerator> {
+    // The state of the config and the files it imports is taken before
+    // loading, so an edit made during the load is not missed
+    const files = fileStates([configPath!])
+    for (const [file, state] of fileStates(await findLocalImports(configPath!)))
+      files.set(file, state)
+    const { generator, sources } = await createFromConfig(configPath!)
+    // `configDeps` are known only now
+    entry.files = new Map([
+      ...fileStates(sources),
+      ...files,
+    ])
+    return generator
+  }
+}
+
+function fileStates(files: string[]): Map<string, string> {
+  return new Map(files.map(file => [
+    file,
+    fileState(file),
+  ]))
 }
 
 /**
@@ -125,9 +139,8 @@ async function findConfig(cwd: string): Promise<string | undefined> {
  */
 async function createFromConfig(configPath: string): Promise<{ generator: UnoGenerator, sources: string[] }> {
   try {
-    // `sources` are the config file and its `configDeps`. Files the config
-    // imports are not reported by the loader, so changes to them are picked up
-    // only when they are listed in `configDeps` (as in the Vite plugin)
+    // `sources` are the config file and its `configDeps`. The loader doesn't
+    // report the files the config imports, see `findLocalImports`
     let sources: string[] = []
     const generator = await createLikeEslint(async () => {
       const loaded = await loadConfig(dirname(configPath), configPath)

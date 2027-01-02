@@ -61,7 +61,7 @@ export default config
 
 That's it. The plugin finds `uno.config.*` (or `unocss.config.*`) next to each file or in a parent directory, so monorepos with several configs work. A file without a config is left untouched. If the config fails to load, Prettier reports the error with the config path, instead of silently not sorting.
 
-In an editor, the config is loaded again when it changes, so there is no need to restart Prettier.
+In an editor, a TypeScript config is loaded again when it, a file it imports or one of its `configDeps` changes, so there is no need to restart Prettier (for JavaScript configs, see [Limitations](#limitations)).
 
 ## What gets sorted
 
@@ -149,7 +149,8 @@ export default config
 
 ## Limitations
 
-- **Config imports.** Only the config file and its `configDeps` are watched for changes. If `uno.config.ts` imports your own files (a shared preset, a theme), list them in `configDeps`, or the editor keeps the old order until it restarts Prettier.
+- **JavaScript configs.** Node.js caches JavaScript and JSON modules, so changes in `uno.config.js` / `.mjs` / `.cjs`, and in `.js` or `.json` files a config imports, are picked up only when Prettier restarts. TypeScript files don't have this problem.
+- **Files the config only reads** (`readFileSync`, a computed `import(name)`) aren't found automatically: list them in `configDeps`.
 - **Attributify** is sorted only in Vue templates, and only valueless attributes (`<div p-4 flex>`, not `text="sm white"`).
 - **Angular:** a `class` with an interpolation (`class="p-4 {{ size }}"`) is left as it is. Templates not named `*.component.html` need `"parser": "angular"` in Prettier's `overrides`.
 - **CSS:** a list with a comment, an escape, `@apply … !important`, or SCSS / Less variables and interpolation is left as it is. Prettier itself breaks variant groups in unquoted custom properties (`--at-apply: hover:(p-4 flex)` becomes `hover: (p-4 flex)`): put the list in quotes, or use `@apply`.

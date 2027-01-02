@@ -8,7 +8,7 @@ How `prettier-plugin-unocss` works, and why it is built this way.
 | [Pipeline](#pipeline)                                                           | How a file goes through the plugin, per language                                                |
 | [Modules](#modules)                                                             | Source files and their dependencies                                                             |
 | [Ordering](#ordering-sortts)                                                    | The ordering algorithm, `sortRules` from `@unocss/core`                                         |
-| [Config loading](#config-loading-generatorts-iconsts)                           | Finding, caching, reloading the config; icons                                                   |
+| [Config loading](#config-loading-generatorts-importsts-iconsts)                 | Finding, caching, reloading the config; icons                                                   |
 | [Finding classes](#finding-classes-transformcollectts)                          | Class contexts, positions, object keys, templates                                               |
 | [Writing strings back safely](#writing-strings-back-safely-escapests-rewritets) | Escapes, whitespace, changed classes, duplicates                                                |
 | [Languages](#languages)                                                         | [HTML and Vue](#html-and-vue-htmlts-vuets), [Svelte](#svelte-sveltets), [Astro](#astro-astrots) |
@@ -66,6 +66,7 @@ src/
   options.ts      Option definitions and their types
   parsers.ts      Wraps parsers: Prettier's or other plugins' (wrapParser)
   generator.ts    Finds and loads uno.config, caches UnoGenerator instances
+  imports.ts      Finds the local files a config imports
   icons.ts        Creates generators as under ESLint (no icon collections)
   sort.ts         Ordering algorithm (string in → string out)
   transform/
@@ -105,13 +106,17 @@ In a `class` attribute the order of classes means nothing. In `@apply` it can: `
 
 So `sortApply` uses the same ranks, but ties keep their order. Ranks also count variants, which the transformer doesn't, and collapsing variant groups moves classes; so the CSS of the list, in the order the transformer writes it, is compared before and after, and if it differs the list is left alone. `test/apply.test.ts` runs the real transformer on random lists to check that the CSS never changes.
 
-## Config loading (`generator.ts`, `icons.ts`)
+## Config loading (`generator.ts`, `imports.ts`, `icons.ts`)
 
 **Finding.** `uno.config.*` / `unocss.config.*` is searched for upwards from the formatted file, or `unoConfig` is resolved from `cwd`. The search uses `unconfig`'s `findConfigs()` with the same names as `@unocss/config`, so it finds the file `loadConfig` would load without loading it. No file → no sorting, and `loadConfig` isn't called (it would log "Config file not found").
 
 **Cache.** One `UnoGenerator` per config file, in a `Map` of promises, so parallel files share one load. A file elsewhere under the same config costs only a few `stat` calls.
 
-**Invalidation.** Editors keep Prettier running, so a changed config must be picked up. After a load, the modification time and size of every file in `sources` (the config and its `configDeps`) are stored; before reuse they are `stat`ed again, and any difference starts a new load. The config's state is taken before loading, so an edit during the load isn't missed. Files the config imports are not tracked (the loader doesn't report them): list them in `configDeps`, as for the Vite plugin.
+**Invalidation.** Editors keep Prettier running, so a changed config must be picked up. After a load, the modification time and size of the config, its `configDeps` and the files it imports are stored; before reuse they are `stat`ed again, and any difference starts a new load. The state of the config and its imports is taken before loading, so an edit during the load isn't missed.
+
+**Imports (`imports.ts`).** The loader doesn't report the files a config imports (`unconfig` returns an empty list with its module cache off), so `findLocalImports` finds them: it parses the config with Prettier's `babel-ts`, resolves the imports and follows them, without running anything. `node_modules` is left out, except workspace packages linked from there. It is best effort: what can't be parsed or resolved is skipped.
+
+**JavaScript files** are noticed but not really reloaded: `jiti` evaluates TypeScript itself, from the file each time, but loads JavaScript and JSON with Node, whose module cache lasts as long as the process.
 
 **Errors.** A config that fails to load, or a `unoConfig` that doesn't exist, is reported by Prettier for the file, with the path and the cause (`[prettier-plugin-unocss] Failed to load UnoCSS config …: …`). Skipping silently would look like the plugin doesn't work. Failed loads aren't cached.
 
@@ -236,6 +241,7 @@ And we respect `<!-- prettier-ignore-attribute -->`, which ESLint doesn't know.
 
 - This plugin must be the last in `plugins`. Plugins that replace other parsers than the tested ones may work the same way, but are not tested.
 - One class sorter only: with `prettier-plugin-tailwindcss` the two would undo each other's work.
+- Changes in JavaScript configs and JavaScript files they import need a restart, see [Config loading](#config-loading-generatorts-importsts-iconsts).
 - Attributify: only valueless attributes, only in Vue templates.
 
 ## References

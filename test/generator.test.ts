@@ -1,5 +1,5 @@
 import type { UnoGenerator } from '@unocss/core'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -151,6 +151,20 @@ describe('getGenerator', () => {
       expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual(['before'])
 
       await writeFile(shared, 'export const shortcuts = { after: \'p-4\' }\n')
+      expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual(['after'])
+    })
+
+    it('reloads the config when a file it imports changes, directly or not', async () => {
+      const nested = join(dir, 'theme/nested.ts')
+      await mkdir(join(dir, 'theme'))
+      await writeFile(nested, 'export const shortcuts = { before: \'p-4\' }\n')
+      await writeFile(join(dir, 'theme/index.ts'), 'export * from \'./nested.js\'\n')
+      await writeFile(configPath, 'import { shortcuts } from \'./theme\'\nexport default { shortcuts }\n')
+      const first = await getGenerator({ unoConfig: configPath })
+      expect(shortcutNames(first)).toEqual(['before'])
+      expect(await getGenerator({ unoConfig: configPath })).toBe(first)
+
+      await writeFile(nested, 'export const shortcuts = { after: \'p-4\' }\n')
       expect(shortcutNames(await getGenerator({ unoConfig: configPath }))).toEqual(['after'])
     })
 
